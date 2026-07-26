@@ -62,6 +62,11 @@ class ContentItem(BaseModel):
     ai_reason: Optional[str] = None
     ai_summary: Optional[str] = None
     ai_tags: List[str] = Field(default_factory=list)
+    is_relevant: Optional[bool] = None
+    ai_category: Optional[str] = None
+    ai_priority: Optional[str] = None
+    ai_product_insight: Optional[str] = None
+    prompt_version: Optional[str] = None
 
 
 class AIProvider(str, Enum):
@@ -143,6 +148,7 @@ class AIConfig(BaseModel):
     throttle_sec: float = 0.0
     analysis_concurrency: int = 1
     enrichment_concurrency: int = 1
+    content_analysis_prompt_version: str = "content-analysis-v2"
     languages: List[str] = Field(default_factory=lambda: ["en"])
     # Azure OpenAI specific; required when provider == AZURE
     azure_endpoint_env: Optional[str] = None
@@ -453,6 +459,17 @@ class WebhookConfig(BaseModel):
         return v
 
 
+class N8NItemSinkConfig(BaseModel):
+    """Configuration for sending structured intelligence items to n8n."""
+
+    enabled: bool = False
+    url_env: str = "N8N_HORIZON_ITEM_WEBHOOK_URL"
+    secret_env: str = "N8N_WEBHOOK_SECRET"
+    timeout_seconds: float = 15.0
+    max_retries: int = 2
+    input_mode: str = "auto"
+
+
 class EmailConfig(BaseModel):
     """Email configuration for updates/subscriptions."""
 
@@ -499,3 +516,4 @@ class Config(BaseModel):
     extractors: Dict[str, ExtractorConfig] = Field(default_factory=dict)
     email: Optional[EmailConfig] = None
     webhook: Optional[WebhookConfig] = None
+    n8n_item_sink: Optional[N8NItemSinkConfig] = None

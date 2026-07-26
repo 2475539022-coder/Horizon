@@ -5,11 +5,26 @@ import sys
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
+import pytest
 
 from src.extractors import TrafilaturaExtractor
 from src.models import TrafilaturaExtractorConfig
 
 URL = "https://example.com/article"
+
+
+@pytest.fixture(autouse=True)
+def mock_extractor_safe_request(monkeypatch):
+    """Keep extractor tests independent from real DNS while preserving client calls."""
+
+    async def passthrough_safe_request(client, method, url, **kwargs):
+        request = getattr(client, method.lower())
+        return await request(url, follow_redirects=False, **kwargs)
+
+    monkeypatch.setattr(
+        "src.extractors.trafilatura.safe_request",
+        passthrough_safe_request,
+    )
 
 
 def _extractor() -> TrafilaturaExtractor:

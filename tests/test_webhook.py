@@ -29,6 +29,20 @@ _TEST_URL_ENV = "TEST_WEBHOOK_URL"
 _TEST_URL = "https://example.com/webhook"
 
 
+@pytest.fixture(autouse=True)
+def mock_webhook_safe_request(monkeypatch):
+    """Keep webhook tests independent from real DNS while preserving request semantics."""
+
+    async def passthrough_safe_request(client, method, url, **kwargs):
+        request = getattr(client, method.lower())
+        return await request(url, follow_redirects=False, **kwargs)
+
+    monkeypatch.setattr(
+        "src.services.webhook.safe_request",
+        passthrough_safe_request,
+    )
+
+
 # ── Template variable replacement ──
 
 

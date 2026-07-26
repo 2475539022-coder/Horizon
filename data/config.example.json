@@ -8,7 +8,8 @@
     "max_tokens": 4096,
     "throttle_sec": 0,
     "analysis_concurrency": 1,
-    "enrichment_concurrency": 1
+    "enrichment_concurrency": 1,
+    "content_analysis_prompt_version": "content-analysis-v2"
   },
   "email": {
     "enabled": false,
@@ -22,21 +23,9 @@
     "unsubscribe_keyword": "UNSUBSCRIBE"
   },
   "sources": {
-    "github": [
-      {
-        "type": "user_events",
-        "username": "torvalds",
-        "enabled": true
-      },
-      {
-        "type": "repo_releases",
-        "owner": "astral-sh",
-        "repo": "uv",
-        "enabled": true
-      }
-    ],
+    "github": [],
     "hackernews": {
-      "enabled": true,
+      "enabled": false,
       "fetch_top_stories": 20,
       "min_score": 100
     },
@@ -45,17 +34,23 @@
         "name": "Simon Willison",
         "url": "https://simonwillison.net/atom/everything/",
         "enabled": true,
-        "category": "ai-tools"
+        "category": "agent_devtools"
       },
       {
-        "name": "LWN.net (subscriber full-text)",
-        "url": "https://lwn.net/headlines/full_text?key=${LWN_KEY}",
+        "name": "Hacker News Front Page",
+        "url": "https://hnrss.org/frontpage",
+        "enabled": true,
+        "category": "agent_devtools"
+      },
+      {
+        "name": "Selected WeChat Account via we-mp-rss",
+        "url": "https://we-mp-rss.example.invalid/feeds/selected-account.xml",
         "enabled": false,
-        "category": "linux"
+        "category": "ai_product_cases"
       }
     ],
     "reddit": {
-      "enabled": true,
+      "enabled": false,
       "subreddits": [
         {
           "subreddit": "MachineLearning",
@@ -177,5 +172,13 @@
       }
     },
     "headers": ""
+  },
+  "n8n_item_sink": {
+    "enabled": false,
+    "url_env": "N8N_HORIZON_ITEM_WEBHOOK_URL",
+    "secret_env": "N8N_WEBHOOK_SECRET",
+    "timeout_seconds": 15,
+    "max_retries": 2,
+    "input_mode": "auto"
   }
 }

@@ -121,6 +121,41 @@ def test_analyze_item_accepts_valid_result():
     assert item.ai_tags == ["ai", "research"]
 
 
+def test_analyze_item_accepts_structured_intelligence_result():
+    result = {
+        "is_relevant": True,
+        "title": "Agent workflow controls",
+        "summary": "A coding agent added safer workflow controls.",
+        "category": "agent_devtools",
+        "tags": ["Coding Agent", "Workflow"],
+        "priority": "high",
+        "product_insight": "Approval checkpoints can make autonomous workflows easier to trust.",
+        "rejection_reason": None,
+        "prompt_version": "content-analysis-v2",
+        "score": 4.0,
+        "reason": "Relevant to agent workflow design.",
+    }
+
+    async def complete(**kwargs):
+        assert "is_relevant" in kwargs["user"]
+        return json.dumps(result)
+
+    item = _make_item("rss:test:structured")
+
+    asyncio.run(ContentAnalyzer(SimpleNamespace(complete=complete))._analyze_item(item))
+
+    assert item.is_relevant is True
+    assert item.ai_score == 4.0
+    assert item.ai_reason == "Relevant to agent workflow design."
+    assert item.ai_summary == "A coding agent added safer workflow controls."
+    assert item.ai_category == "agent_devtools"
+    assert item.ai_tags == ["Coding Agent", "Workflow"]
+    assert item.ai_priority == "high"
+    assert item.ai_product_insight == "Approval checkpoints can make autonomous workflows easier to trust."
+    assert item.prompt_version == "content-analysis-v2"
+    assert item.metadata["intelligence_schema_valid"] is True
+
+
 @pytest.mark.parametrize(
     "result",
     [

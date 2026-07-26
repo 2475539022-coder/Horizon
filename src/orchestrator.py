@@ -13,6 +13,7 @@ from .models import Config, ContentItem
 from .storage.manager import StorageManager, safe_output_path
 from .services.email import EmailManager
 from .services.webhook import WebhookNotifier
+from .services.n8n_item_sink import N8NItemSink
 from .scrapers.github import GitHubScraper
 from .scrapers.hackernews import HackerNewsScraper
 from .scrapers.rss import RSSScraper
@@ -180,6 +181,11 @@ class HorizonOrchestrator:
             if config.webhook and config.webhook.enabled
             else None
         )
+        self.n8n_item_sink = (
+            N8NItemSink(config.n8n_item_sink)
+            if config.n8n_item_sink and config.n8n_item_sink.enabled
+            else None
+        )
         self.last_fetch_report: Optional[FetchReport] = None
 
     async def run(self, force_hours: int = None) -> None:
@@ -227,6 +233,8 @@ class HorizonOrchestrator:
             # 4. Analyze with AI
             analyzed_items = await self._analyze_content(merged_items)
             self.console.print(f"🤖 Analyzed {len(analyzed_items)} items with AI\n")
+
+            await self._send_intelligence_items(analyzed_items)
 
             # 5. Filter, deduplicate, and balance the digest
             filtering_result = await self.filter_items(
@@ -881,6 +889,32 @@ class HorizonOrchestrator:
         analyzer = ContentAnalyzer(ai_client)
 
         return await analyzer.analyze_batch(items)
+
+    async def _send_intelligence_items(self, items: List[ContentItem]) -> None:
+        """Send schema-valid relevant items to n8n, independent of digest score."""
+        if not self.n8n_item_sink:
+            return
+
+        self.console.print("📨 Sending relevant intelligence items to n8n...")
+        sent = 0
+        skipped = 0
+        failed = 0
+        for item in items:
+            result = await self.n8n_item_sink.send_item(item)
+            if result.sent:
+                sent += 1
+            elif result.skipped_reason == "invalid_item":
+                skipped += 1
+            else:
+                failed += 1
+                detail = result.detail or result.skipped_reason or "unknown"
+                self.console.print(
+                    f"[yellow]   n8n item sink did not send {item.id}: {detail}[/yellow]"
+                )
+
+        self.console.print(
+            f"   n8n item sink: sent={sent}, skipped={skipped}, failed={failed}\n"
+        )
 
     async def _generate_summary(
         self,

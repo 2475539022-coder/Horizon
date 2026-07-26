@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import re
 from typing import List, Optional
 from pydantic import BaseModel, Field, ValidationError
@@ -9,7 +10,17 @@ from tenacity import retry, stop_after_attempt, wait_exponential
 from rich.progress import Progress, SpinnerColumn, BarColumn, TextColumn, MofNCompleteColumn
 
 from .client import AIClient
-from .prompts import CONTENT_ANALYSIS_SYSTEM, CONTENT_ANALYSIS_USER
+from .intelligence_schema import IntelligenceAnalysisResult
+from .prompts import (
+    CONTENT_ANALYSIS_SYSTEM,
+    CONTENT_ANALYSIS_USER,
+    INTELLIGENCE_ANALYSIS_SYSTEM_V1,
+    INTELLIGENCE_ANALYSIS_SYSTEM_V2,
+    INTELLIGENCE_ANALYSIS_USER_V1,
+    INTELLIGENCE_ANALYSIS_USER_V2,
+    INTELLIGENCE_PROMPT_VERSION_V1,
+    INTELLIGENCE_PROMPT_VERSION_V2,
+)
 from .utils import parse_json_response
 from ..models import ContentItem
 
@@ -50,6 +61,26 @@ class ContentAnalyzer:
         config = getattr(self.client, "config", None)
         concurrency = getattr(config, "analysis_concurrency", 1)
         return max(concurrency, 1)
+
+    def _get_prompt_version(self) -> str:
+        config = getattr(self.client, "config", None)
+        configured = getattr(config, "content_analysis_prompt_version", None)
+        version = configured or os.getenv(
+            "CONTENT_ANALYSIS_PROMPT_VERSION",
+            INTELLIGENCE_PROMPT_VERSION_V2,
+        )
+        if version not in {
+            INTELLIGENCE_PROMPT_VERSION_V1,
+            INTELLIGENCE_PROMPT_VERSION_V2,
+        }:
+            return INTELLIGENCE_PROMPT_VERSION_V2
+        return version
+
+    def _select_prompts(self) -> tuple[str, str]:
+        version = self._get_prompt_version()
+        if version == INTELLIGENCE_PROMPT_VERSION_V1:
+            return INTELLIGENCE_ANALYSIS_SYSTEM_V1, INTELLIGENCE_ANALYSIS_USER_V1
+        return INTELLIGENCE_ANALYSIS_SYSTEM_V2, INTELLIGENCE_ANALYSIS_USER_V2
 
     async def analyze_batch(self, items: List[ContentItem]) -> List[ContentItem]:
         throttle_sec = self._get_throttle_sec()
@@ -139,8 +170,8 @@ class ContentAnalyzer:
 
         discussion_section = "\n".join(discussion_parts) if discussion_parts else ""
 
-        # Generate user prompt
-        user_prompt = CONTENT_ANALYSIS_USER.format(
+        system_prompt, user_template = self._select_prompts()
+        user_prompt = user_template.format(
             title=item.title,
             source=f"{item.source_type.value}",
             author=item.author or "Unknown",
@@ -151,12 +182,39 @@ class ContentAnalyzer:
 
         # Get AI completion
         response = await self.client.complete(
-            system=CONTENT_ANALYSIS_SYSTEM,
+            system=system_prompt,
             user=user_prompt,
         )
 
         # Parse JSON response with robust fallback
         parsed = self._parse_json_response(response)
+        structured_result = None
+        try:
+            structured_result = (
+                IntelligenceAnalysisResult.model_validate(parsed)
+                if parsed is not None and "is_relevant" in parsed
+                else None
+            )
+        except ValidationError:
+            structured_result = None
+
+        if structured_result is not None:
+            item.is_relevant = structured_result.is_relevant
+            item.ai_summary = structured_result.summary
+            item.ai_tags = structured_result.tags
+            item.ai_category = structured_result.category
+            item.ai_priority = structured_result.priority
+            item.ai_product_insight = structured_result.product_insight
+            item.prompt_version = structured_result.prompt_version
+            item.ai_score = structured_result.score
+            item.ai_reason = structured_result.reason or structured_result.rejection_reason
+            item.metadata["intelligence_schema_valid"] = True
+            if structured_result.title:
+                item.metadata["intelligence_title"] = structured_result.title
+            if structured_result.rejection_reason:
+                item.metadata["rejection_reason"] = structured_result.rejection_reason
+            return
+
         try:
             result = AnalysisResult.model_validate(parsed) if parsed is not None else None
         except ValidationError:
@@ -167,6 +225,7 @@ class ContentAnalyzer:
             item.ai_reason = "Analysis response parse failed"
             item.ai_summary = item.title
             item.ai_tags = []
+            item.metadata["intelligence_schema_valid"] = False
             return
 
         # Update item with analysis results
@@ -174,3 +233,4 @@ class ContentAnalyzer:
         item.ai_reason = result.reason
         item.ai_summary = result.summary
         item.ai_tags = result.tags
+        item.metadata["intelligence_schema_valid"] = False
