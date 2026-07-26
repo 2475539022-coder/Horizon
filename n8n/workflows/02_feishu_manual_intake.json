@@ -1,0 +1,727 @@
+{
+  "name": "02 Feishu Manual Intake",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "feishu-events",
+        "responseMode": "responseNode"
+      },
+      "id": "webhook-feishu-events",
+      "name": "Webhook - Feishu Events",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst body = $json.body || $json;\nif (body.challenge) {\n  return [{ json: { kind: 'challenge', statusCode: 200, response: { challenge: body.challenge } } }];\n}\nconst header = body.header || {};\nconst event = body.event || {};\nconst message = event.message || {};\nconst eventId = header.event_id || body.event_id || event.event_id;\nif (!eventId) {\n  return [{ json: { kind: 'invalid', statusCode: 400, response: { status: 'failed', error: 'MISSING_EVENT_ID' } } }];\n}\nif (header.event_type && header.event_type !== 'im.message.receive_v1') {\n  return [{ json: { kind: 'ignored', statusCode: 200, response: { status: 'ignored', reason: 'unsupported_event_type', event_id: eventId } } }];\n}\nif (message.message_type !== 'text') {\n  return [{ json: { kind: 'unsupported', statusCode: 200, event_id: eventId, response: { status: 'failed', reason: '仅支持文本消息', event_id: eventId } } }];\n}\nlet content = {};\ntry { content = JSON.parse(message.content || '{}'); } catch (error) {}\nconst text = String(content.text || '').trim();\nconst urls = text.match(/https?:\\/\\/[^\\s\"'<>]+/g) || [];\nif (urls.length > 1) {\n  return [{ json: { kind: 'unsupported', statusCode: 200, event_id: eventId, response: { status: 'failed', reason: 'MVP 暂不处理一条消息中的多个链接', event_id: eventId } } }];\n}\nif (!text) {\n  return [{ json: { kind: 'invalid', statusCode: 400, event_id: eventId, response: { status: 'failed', reason: '消息为空', event_id: eventId } } }];\n}\nreturn [{ json: {\n  kind: urls.length ? 'url' : 'text',\n  event_id: eventId,\n  open_id: event.sender?.sender_id?.open_id,\n  message_id: message.message_id,\n  raw_text: text,\n  url: urls[0] || null,\n  collected_at: new Date().toISOString()\n} }];\n"
+      },
+      "id": "parse-feishu-message",
+      "name": "Parse Feishu Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{['challenge','invalid','ignored','unsupported'].includes($json.kind)}}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-challenge-or-invalid",
+      "name": "IF Challenge or Early Response",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{$json.response || $json}}",
+        "options": {
+          "responseCode": "={{$json.statusCode || 200}}"
+        }
+      },
+      "id": "respond-early-manual-status",
+      "name": "Respond Early Manual Status",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        780,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst item = $json;\nif (!item.url) {\n  return [{ json: { ...item, normalized_url: 'manual-text:' + item.event_id } }];\n}\nconst u = new URL(item.url);\nu.hash = '';\nu.protocol = u.protocol.toLowerCase();\nu.hostname = u.hostname.toLowerCase();\nif ((u.protocol === 'https:' && u.port === '443') || (u.protocol === 'http:' && u.port === '80')) u.port = '';\nif (u.pathname.length > 1) u.pathname = u.pathname.replace(/\\/+$/, '');\nfor (const key of Array.from(u.searchParams.keys())) {\n  const lowered = key.toLowerCase();\n  if (lowered.startsWith('utm_') || ['gclid', 'fbclid', 'dclid', 'msclkid', 'ttclid', 'twclid', '_ga'].includes(lowered)) u.searchParams.delete(key);\n}\nreturn [{ json: { ...item, normalized_url: u.toString() } }];\n"
+      },
+      "id": "normalize-manual-url",
+      "name": "Normalize Manual URL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{Boolean($json.url)}}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-has-url",
+      "name": "IF Has URL",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{$json.url}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$json.tenant_access_token || $json.feishu?.tenant_access_token || $json.auth?.tenant_access_token}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "fetch-manual-article",
+      "name": "Fetch Manual Article",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1300,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $json;\nif (input.kind === 'text') {\n  return [{ json: { ...input, title: input.raw_text.slice(0, 60), content: input.raw_text, extraction_ok: true } }];\n}\nconst html = $json.body || $json.data || '';\nconst titleMatch = String(html).match(/<title[^>]*>([^<]+)<\\/title>/i);\nconst text = String(html).replace(/<script[\\s\\S]*?<\\/script>/gi, ' ').replace(/<style[\\s\\S]*?<\\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim();\nif (!text || text.length < 40) {\n  return [{ json: { ...$node['Normalize Manual URL'].json, extraction_ok: false, statusCode: 200, response: { status: 'failed', reason: '无法提取有效正文', event_id: $node['Normalize Manual URL'].json.event_id } } }];\n}\nreturn [{ json: { ...$node['Normalize Manual URL'].json, title: titleMatch?.[1] || $node['Normalize Manual URL'].json.url, content: text.slice(0, 6000), extraction_ok: true } }];\n"
+      },
+      "id": "extract-manual-content",
+      "name": "Extract Manual Content",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nreturn [{ json: { ...$json, title: $json.raw_text.slice(0, 60), content: $json.raw_text, extraction_ok: true } }];\n"
+      },
+      "id": "use-manual-text-content",
+      "name": "Use Manual Text Content",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.extraction_ok === true}}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-extraction-ok",
+      "name": "IF Extraction OK",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1820,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{$json.response || $json}}",
+        "options": {
+          "responseCode": "={{$json.statusCode || 200}}"
+        }
+      },
+      "id": "respond-extraction-failed",
+      "name": "Respond Extraction Failed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2080,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst item = $json;\nconst response = await this.helpers.httpRequest({\n  method: 'POST',\n  url: String($env.LLM_BASE_URL || '').replace(/\\/$/, '') + '/chat/completions',\n  headers: {\n    Authorization: 'Bearer ' + $env.LLM_API_KEY,\n    'Content-Type': 'application/json'\n  },\n  body: {\n    model: $env.LLM_MODEL,\n    temperature: 0.2,\n    messages: [\n      {\n        role: 'system',\n        content: '你是 AI 情报助手。按 content-analysis-v2 规则输出单个 JSON 对象。分类只能是：大模型动态、Agent 与开发工具、RAG 与知识库、AI 产品设计与案例。priority 只能是 high、medium、low。字段必须包含 summary、category、tags、priority、product_insight、prompt_version。不得编造原文没有的信息。'\n      },\n      {\n        role: 'user',\n        content: `标题：${item.title}\\n链接：${item.url || 'manual-text'}\\n正文：${item.content}`\n      }\n    ]\n  },\n  json: true\n});\nreturn [{ json: { ...item, llm_response: response } }];\n"
+      },
+      "id": "llm-content-analysis",
+      "name": "LLM Content Analysis",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $json;\nlet raw = $json.llm_response?.choices?.[0]?.message?.content || $json.llm_response?.content || $json.llm_response?.text || '';\nlet parsed;\ntry {\n  parsed = JSON.parse(String(raw).replace(/^```json\\s*/i, '').replace(/```$/i, '').trim());\n} catch (error) {\n  return [{ json: { ...source, analysis_ok: false, statusCode: 200, response: { status: 'failed', reason: '模型输出不是合法 JSON', event_id: source.event_id } } }];\n}\nconst required = ['summary', 'category', 'tags', 'priority', 'product_insight'];\nconst missing = required.filter((key) => parsed[key] === undefined || parsed[key] === null || parsed[key] === '');\nif (missing.length) {\n  return [{ json: { ...source, analysis_ok: false, statusCode: 200, response: { status: 'failed', reason: '模型输出缺少字段: ' + missing.join(', '), event_id: source.event_id } } }];\n}\nreturn [{ json: {\n  ...source,\n  ...parsed,\n  tags: Array.isArray(parsed.tags) ? parsed.tags.slice(0, 3) : [String(parsed.tags)],\n  prompt_version: 'content-analysis-v2',\n  analysis_ok: true,\n  request_id: 'feishu:' + source.event_id,\n  source_item_id: source.event_id,\n  source_name: 'Feishu Manual',\n  source_type: source.kind === 'url' ? 'manual_link' : 'manual_text',\n  ingestion_type: 'manual',\n  reading_status: 'unread',\n  reminder_status: 'pending',\n  reading_batch_id: null,\n  reminded_at: null,\n  published_at: null\n} }];\n"
+      },
+      "id": "parse-llm-output",
+      "name": "Parse LLM Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2340,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.analysis_ok === true}}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-analysis-ok",
+      "name": "IF Analysis OK",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        2600,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{$json.response || $json}}",
+        "options": {
+          "responseCode": "={{$json.statusCode || 200}}"
+        }
+      },
+      "id": "respond-analysis-failed",
+      "name": "Respond Analysis Failed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2860,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$json.tenant_access_token || $json.feishu?.tenant_access_token || $json.auth?.tenant_access_token}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"app_id\": $env.FEISHU_APP_ID, \"app_secret\": $env.FEISHU_APP_SECRET } }}"
+      },
+      "id": "get-feishu-tenant-token",
+      "name": "Get Feishu Tenant Token",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2860,
+        -280
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{'https://open.feishu.cn/open-apis/bitable/v1/apps/' + $env.FEISHU_BITABLE_BASE_TOKEN + '/tables/' + $env.FEISHU_BITABLE_TABLE_ID + '/records/search'}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$json.tenant_access_token || $json.feishu?.tenant_access_token || $json.auth?.tenant_access_token}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"filter\": { \"conjunction\": \"or\", \"conditions\": [\n  { \"field_name\": \"normalized_url\", \"operator\": \"is\", \"value\": [$json.normalized_url] },\n  { \"field_name\": \"source_item_id\", \"operator\": \"is\", \"value\": [$json.event_id] }\n] }, \"page_size\": 1 } }}"
+      },
+      "id": "search-bitable-by-url",
+      "name": "Search Bitable By URL",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3120,
+        -280
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst records = $json.data?.items || $json.items || [];\nconst record = records[0] || null;\nif (record) {\n  return [{ json: {\n    is_duplicate: true,\n    record_id: record.record_id || record.id,\n    event_id: $node['Parse Feishu Message'].json.event_id,\n    response: { status: 'duplicate', message: '已收纳', record_id: record.record_id || record.id, event_id: $node['Parse Feishu Message'].json.event_id, batch_triggered: false }\n  } }];\n}\nreturn [{ json: { ...$node['Parse LLM Output'].json, is_duplicate: false } }];\n"
+      },
+      "id": "route-duplicate",
+      "name": "Route Manual Duplicate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3380,
+        -280
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.is_duplicate === true}}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-duplicate",
+      "name": "IF Duplicate",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        3640,
+        -280
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{$json.response || $json}}",
+        "options": {
+          "responseCode": "={{$json.statusCode || 200}}"
+        }
+      },
+      "id": "respond-manual-duplicate",
+      "name": "Respond Manual Duplicate",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        3900,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{'https://open.feishu.cn/open-apis/bitable/v1/apps/' + $env.FEISHU_BITABLE_BASE_TOKEN + '/tables/' + $env.FEISHU_BITABLE_TABLE_ID + '/records'}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$json.tenant_access_token || $json.feishu?.tenant_access_token || $json.auth?.tenant_access_token}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  \"fields\": {\n    \"title\": $json.title,\n    \"url\": $json.url ? { \"link\": $json.url, \"text\": $json.title } : null,\n    \"normalized_url\": $json.normalized_url,\n    \"source_name\": $json.source_name,\n    \"source_type\": $json.source_type,\n    \"ingestion_type\": \"manual\",\n    \"summary\": $json.summary,\n    \"category\": $json.category,\n    \"tags\": $json.tags,\n    \"priority\": $json.priority,\n    \"product_insight\": $json.product_insight,\n    \"reading_status\": \"unread\",\n    \"reminder_status\": \"pending\",\n    \"reading_batch_id\": null,\n    \"reminded_at\": null,\n    \"published_at\": null,\n    \"collected_at\": $json.collected_at,\n    \"request_id\": $json.request_id,\n    \"source_item_id\": $json.source_item_id,\n    \"prompt_version\": \"content-analysis-v2\"\n  }\n}}"
+      },
+      "id": "create-manual-bitable-record",
+      "name": "Create Manual Bitable Record",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3900,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst recordId = $json.data?.record?.record_id || $json.record_id || $json.id;\nreturn [{ json: { ...$node['Parse LLM Output'].json, record_id: recordId } }];\n"
+      },
+      "id": "prepare-manual-created",
+      "name": "Prepare Manual Created",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4160,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": "03_reading_batch_trigger",
+        "options": {}
+      },
+      "id": "execute-batch-trigger",
+      "name": "Execute Reading Batch Trigger",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        4420,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nreturn [{ json: {\n  statusCode: 200,\n  response: {\n    status: 'success',\n    message: '已收纳',\n    record_id: $node['Prepare Manual Created'].json.record_id,\n    event_id: $node['Prepare Manual Created'].json.event_id,\n    batch_triggered: Boolean($json.batch_triggered),\n    reading_batch_id: $json.reading_batch_id || null\n  }\n} }];\n"
+      },
+      "id": "merge-manual-response",
+      "name": "Merge Manual Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4680,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{$json.response || $json}}",
+        "options": {
+          "responseCode": "={{$json.statusCode || 200}}"
+        }
+      },
+      "id": "respond-manual-success",
+      "name": "Respond Manual Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        4940,
+        -380
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook - Feishu Events": {
+      "main": [
+        [
+          {
+            "node": "Parse Feishu Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Feishu Message": {
+      "main": [
+        [
+          {
+            "node": "IF Challenge or Early Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Challenge or Early Response": {
+      "main": [
+        [
+          {
+            "node": "Respond Early Manual Status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Normalize Manual URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Manual URL": {
+      "main": [
+        [
+          {
+            "node": "IF Has URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Has URL": {
+      "main": [
+        [
+          {
+            "node": "Fetch Manual Article",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Use Manual Text Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Manual Article": {
+      "main": [
+        [
+          {
+            "node": "Extract Manual Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Manual Content": {
+      "main": [
+        [
+          {
+            "node": "IF Extraction OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Manual Text Content": {
+      "main": [
+        [
+          {
+            "node": "IF Extraction OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Extraction OK": {
+      "main": [
+        [
+          {
+            "node": "LLM Content Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Extraction Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM Content Analysis": {
+      "main": [
+        [
+          {
+            "node": "Parse LLM Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse LLM Output": {
+      "main": [
+        [
+          {
+            "node": "IF Analysis OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Analysis OK": {
+      "main": [
+        [
+          {
+            "node": "Get Feishu Tenant Token",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Analysis Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Feishu Tenant Token": {
+      "main": [
+        [
+          {
+            "node": "Search Bitable By URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Bitable By URL": {
+      "main": [
+        [
+          {
+            "node": "Route Manual Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Manual Duplicate": {
+      "main": [
+        [
+          {
+            "node": "IF Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Duplicate": {
+      "main": [
+        [
+          {
+            "node": "Respond Manual Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Manual Bitable Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Manual Bitable Record": {
+      "main": [
+        [
+          {
+            "node": "Prepare Manual Created",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Manual Created": {
+      "main": [
+        [
+          {
+            "node": "Execute Reading Batch Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Reading Batch Trigger": {
+      "main": [
+        [
+          {
+            "node": "Merge Manual Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Manual Response": {
+      "main": [
+        [
+          {
+            "node": "Respond Manual Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "versionId": "template-day2-feishu-manual-intake"
+}

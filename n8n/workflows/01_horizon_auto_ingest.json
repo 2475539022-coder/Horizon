@@ -1,0 +1,466 @@
+{
+  "name": "01 Horizon Auto Ingest",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "horizon-item",
+        "responseMode": "responseNode"
+      },
+      "id": "webhook-horizon-item",
+      "name": "Webhook - Horizon Item",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst headers = $json.headers || {};\nconst body = $json.body || $json;\nconst provided = headers['x-webhook-secret'] || headers['X-Webhook-Secret'];\nif (!provided || provided !== $env.N8N_WEBHOOK_SECRET) {\n  return [{ json: { statusCode: 401, response: { status: 'unauthorized', error: 'UNAUTHORIZED_WEBHOOK', request_id: body.request_id || null } } }];\n}\n\nconst required = ['title', 'url', 'normalized_url', 'summary', 'category', 'priority', 'product_insight', 'request_id', 'source_item_id'];\nconst missing = required.filter((key) => body[key] === undefined || body[key] === null || body[key] === '');\nconst allowedCategories = ['大模型动态', 'Agent 与开发工具', 'RAG 与知识库', 'AI 产品设计与案例', 'model_updates', 'agent_devtools', 'rag_knowledge', 'ai_product_cases'];\nconst allowedPriorities = ['high', 'medium', 'low'];\nlet normalizedUrl;\ntry {\n  normalizedUrl = new URL(body.normalized_url);\n} catch (error) {\n  missing.push('normalized_url(valid URL)');\n}\nif (!allowedCategories.includes(body.category)) missing.push('category(enum)');\nif (!allowedPriorities.includes(body.priority)) missing.push('priority(enum)');\nif (missing.length) {\n  return [{ json: { statusCode: 400, response: { status: 'invalid_schema', error: 'INVALID_PAYLOAD', missing, request_id: body.request_id || null } } }];\n}\n\nreturn [{ json: {\n  ...body,\n  ingestion_type: 'auto',\n  reading_status: 'unread',\n  reminder_status: 'pending',\n  reading_batch_id: null,\n  reminded_at: null,\n  collected_at: body.collected_at || new Date().toISOString(),\n  statusCode: 200,\n  valid: true\n} }];\n"
+      },
+      "id": "validate-secret-payload",
+      "name": "Validate Secret and Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.valid === true}}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-valid",
+      "name": "IF Valid Payload",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{$json.response || $json}}",
+        "options": {
+          "responseCode": "={{$json.statusCode || 200}}"
+        }
+      },
+      "id": "respond-invalid-or-unauthorized",
+      "name": "Respond Invalid or Unauthorized",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        780,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst item = $json;\nconst u = new URL(item.normalized_url || item.url);\nu.hash = '';\nu.protocol = u.protocol.toLowerCase();\nu.hostname = u.hostname.toLowerCase();\nif ((u.protocol === 'https:' && u.port === '443') || (u.protocol === 'http:' && u.port === '80')) u.port = '';\nif (u.pathname.length > 1) u.pathname = u.pathname.replace(/\\/+$/, '');\nfor (const key of Array.from(u.searchParams.keys())) {\n  const lowered = key.toLowerCase();\n  if (lowered.startsWith('utm_') || ['gclid', 'fbclid', 'dclid', 'msclkid', 'ttclid', 'twclid', '_ga'].includes(lowered)) {\n    u.searchParams.delete(key);\n  }\n}\nreturn [{ json: { ...item, normalized_url: u.toString() } }];\n"
+      },
+      "id": "normalize-url",
+      "name": "Normalize URL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$json.tenant_access_token || $json.feishu?.tenant_access_token || $json.auth?.tenant_access_token}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"app_id\": $env.FEISHU_APP_ID, \"app_secret\": $env.FEISHU_APP_SECRET } }}"
+      },
+      "id": "get-feishu-tenant-token",
+      "name": "Get Feishu Tenant Token",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1040,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{'https://open.feishu.cn/open-apis/bitable/v1/apps/' + $env.FEISHU_BITABLE_BASE_TOKEN + '/tables/' + $env.FEISHU_BITABLE_TABLE_ID + '/records/search'}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$json.tenant_access_token || $json.feishu?.tenant_access_token || $json.auth?.tenant_access_token}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  \"filter\": {\n    \"conjunction\": \"or\",\n    \"conditions\": [\n      { \"field_name\": \"normalized_url\", \"operator\": \"is\", \"value\": [$json.normalized_url] },\n      { \"field_name\": \"request_id\", \"operator\": \"is\", \"value\": [$json.request_id] },\n      { \"field_name\": \"source_item_id\", \"operator\": \"is\", \"value\": [$json.source_item_id] }\n    ]\n  },\n  \"page_size\": 1\n}}"
+      },
+      "id": "search-bitable-by-url-or-ids",
+      "name": "Search Bitable By URL or IDs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1300,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst records = $json.data?.items || $json.items || [];\nconst record = records[0] || null;\nif (record) {\n  return [{ json: {\n    is_duplicate: true,\n    record_id: record.record_id || record.id,\n    request_id: $node['Normalize URL'].json.request_id,\n    response: {\n      status: 'duplicate',\n      duplicate: true,\n      record_id: record.record_id || record.id,\n      request_id: $node['Normalize URL'].json.request_id,\n      batch_triggered: false\n    }\n  } }];\n}\nreturn [{ json: { ...$node['Normalize URL'].json, is_duplicate: false } }];\n"
+      },
+      "id": "route-duplicate",
+      "name": "Route Duplicate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.is_duplicate === true}}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-duplicate",
+      "name": "IF Duplicate",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1820,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nreturn [{ json: { statusCode: 200, response: $json.response } }];\n"
+      },
+      "id": "prepare-duplicate-response",
+      "name": "Prepare Duplicate Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{$json.response || $json}}",
+        "options": {
+          "responseCode": "={{$json.statusCode || 200}}"
+        }
+      },
+      "id": "respond-duplicate",
+      "name": "Respond Duplicate",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2340,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{'https://open.feishu.cn/open-apis/bitable/v1/apps/' + $env.FEISHU_BITABLE_BASE_TOKEN + '/tables/' + $env.FEISHU_BITABLE_TABLE_ID + '/records'}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$json.tenant_access_token || $json.feishu?.tenant_access_token || $json.auth?.tenant_access_token}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  \"fields\": {\n    \"title\": $json.title,\n    \"url\": { \"link\": $json.url, \"text\": $json.title },\n    \"normalized_url\": $json.normalized_url,\n    \"source_name\": $json.source_name || \"Horizon\",\n    \"source_type\": $json.source_type || \"rss\",\n    \"ingestion_type\": \"auto\",\n    \"summary\": $json.summary,\n    \"category\": $json.category,\n    \"tags\": Array.isArray($json.tags) ? $json.tags : [],\n    \"priority\": $json.priority,\n    \"product_insight\": $json.product_insight,\n    \"reading_status\": \"unread\",\n    \"reminder_status\": \"pending\",\n    \"reading_batch_id\": null,\n    \"reminded_at\": null,\n    \"published_at\": $json.published_at || null,\n    \"collected_at\": $json.collected_at,\n    \"request_id\": $json.request_id,\n    \"source_item_id\": $json.source_item_id,\n    \"prompt_version\": $json.prompt_version || \"content-analysis-v2\"\n  }\n}}"
+      },
+      "id": "create-bitable-record",
+      "name": "Create Bitable Record",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2080,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst created = $json.data?.record || $json.record || {};\nconst recordId = created.record_id || created.id || $json.record_id;\nreturn [{ json: { ...$node['Normalize URL'].json, record_id: recordId } }];\n"
+      },
+      "id": "prepare-created-response",
+      "name": "Prepare Created Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2340,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": "03_reading_batch_trigger",
+        "options": {}
+      },
+      "id": "execute-batch-trigger",
+      "name": "Execute Reading Batch Trigger",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        2600,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst batch = $json;\nreturn [{ json: {\n  statusCode: 200,\n  response: {\n    status: 'success',\n    duplicate: false,\n    record_id: $node['Prepare Created Response'].json.record_id,\n    request_id: $node['Prepare Created Response'].json.request_id,\n    batch_triggered: Boolean(batch.batch_triggered),\n    reading_batch_id: batch.reading_batch_id || null\n  }\n} }];\n"
+      },
+      "id": "merge-created-batch-response",
+      "name": "Merge Created and Batch Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{$json.response || $json}}",
+        "options": {
+          "responseCode": "={{$json.statusCode || 200}}"
+        }
+      },
+      "id": "respond-created",
+      "name": "Respond Created",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        3120,
+        -180
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook - Horizon Item": {
+      "main": [
+        [
+          {
+            "node": "Validate Secret and Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Secret and Payload": {
+      "main": [
+        [
+          {
+            "node": "IF Valid Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Valid Payload": {
+      "main": [
+        [
+          {
+            "node": "Normalize URL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Invalid or Unauthorized",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize URL": {
+      "main": [
+        [
+          {
+            "node": "Get Feishu Tenant Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Feishu Tenant Token": {
+      "main": [
+        [
+          {
+            "node": "Search Bitable By URL or IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Bitable By URL or IDs": {
+      "main": [
+        [
+          {
+            "node": "Route Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Duplicate": {
+      "main": [
+        [
+          {
+            "node": "IF Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Duplicate": {
+      "main": [
+        [
+          {
+            "node": "Prepare Duplicate Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Bitable Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Duplicate Response": {
+      "main": [
+        [
+          {
+            "node": "Respond Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Bitable Record": {
+      "main": [
+        [
+          {
+            "node": "Prepare Created Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Created Response": {
+      "main": [
+        [
+          {
+            "node": "Execute Reading Batch Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Reading Batch Trigger": {
+      "main": [
+        [
+          {
+            "node": "Merge Created and Batch Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Created and Batch Response": {
+      "main": [
+        [
+          {
+            "node": "Respond Created",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "versionId": "template-day2-horizon-auto-ingest"
+}

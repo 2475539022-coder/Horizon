@@ -1,0 +1,608 @@
+{
+  "name": "03 Reading Batch Trigger",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "execute-trigger",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Hourly Compensation Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$json.tenant_access_token || $json.feishu?.tenant_access_token || $json.auth?.tenant_access_token}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"app_id\": $env.FEISHU_APP_ID, \"app_secret\": $env.FEISHU_APP_SECRET } }}"
+      },
+      "id": "get-feishu-tenant-token",
+      "name": "Get Feishu Tenant Token",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{'https://open.feishu.cn/open-apis/bitable/v1/apps/' + $env.FEISHU_BITABLE_BASE_TOKEN + '/tables/' + $env.FEISHU_BITABLE_TABLE_ID + '/records/search'}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$json.tenant_access_token || $json.feishu?.tenant_access_token || $json.auth?.tenant_access_token}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"filter\": { \"conjunction\": \"and\", \"conditions\": [\n  { \"field_name\": \"reminder_status\", \"operator\": \"is\", \"value\": [\"pending\"] },\n  { \"field_name\": \"reading_batch_id\", \"operator\": \"isEmpty\", \"value\": [] }\n] }, \"page_size\": 100 } }}"
+      },
+      "id": "query-pending-items",
+      "name": "Query Pending Items",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst records = ($json.data?.items || $json.items || [])\n  .filter((record) => {\n    const f = record.fields || record;\n    return f.reminder_status === 'pending' && !f.reading_batch_id;\n  })\n  .sort((a, b) => new Date((a.fields || a).collected_at || 0) - new Date((b.fields || b).collected_at || 0));\n\nif (records.length < 5) {\n  return [{ json: { batch_triggered: false, pending_count: records.length, selected_records: [] } }];\n}\nconst selected = records.slice(0, 5);\nconst batchId = 'batch_' + new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14);\nreturn [{ json: { batch_triggered: true, pending_count: records.length, reading_batch_id: batchId, selected_records: selected } }];\n"
+      },
+      "id": "select-first-5-pending",
+      "name": "Select First 5 Pending",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.batch_triggered === true}}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-count-gte-5",
+      "name": "IF Count >= 5",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nreturn [{ json: { batch_triggered: false, pending_count: $json.pending_count || 0, reading_batch_id: null } }];\n"
+      },
+      "id": "return-no-batch",
+      "name": "Return No Batch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst selected = $json.selected_records || [];\nreturn selected.map((record) => ({\n  json: {\n    record_id: record.record_id || record.id,\n    reading_batch_id: $json.reading_batch_id,\n    fields: {\n      reminder_status: 'processing',\n      reading_batch_id: $json.reading_batch_id\n    }\n  }\n}));\n"
+      },
+      "id": "prepare-processing-updates",
+      "name": "Prepare Processing Updates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{'https://open.feishu.cn/open-apis/bitable/v1/apps/' + $env.FEISHU_BITABLE_BASE_TOKEN + '/tables/' + $env.FEISHU_BITABLE_TABLE_ID + '/records/' + $json.record_id}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$json.tenant_access_token || $json.feishu?.tenant_access_token || $json.auth?.tenant_access_token}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"fields\": $json.fields } }}"
+      },
+      "id": "mark-selected-processing",
+      "name": "Mark Selected Processing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{'https://open.feishu.cn/open-apis/bitable/v1/apps/' + $env.FEISHU_BITABLE_BASE_TOKEN + '/tables/' + $env.FEISHU_BITABLE_TABLE_ID + '/records/search'}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$json.tenant_access_token || $json.feishu?.tenant_access_token || $json.auth?.tenant_access_token}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"filter\": { \"conjunction\": \"and\", \"conditions\": [\n  { \"field_name\": \"reminder_status\", \"operator\": \"is\", \"value\": [\"processing\"] },\n  { \"field_name\": \"reading_batch_id\", \"operator\": \"is\", \"value\": [$node[\"Select First 5 Pending\"].json.reading_batch_id] }\n] }, \"page_size\": 5 } }}"
+      },
+      "id": "requery-selected-records-before-push",
+      "name": "Requery Selected Records Before Push",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1820,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst selected = $node['Select First 5 Pending'].json.selected_records || [];\nconst batchId = $node['Select First 5 Pending'].json.reading_batch_id;\nconst elements = [\n  { tag: 'markdown', content: `**新一期 AI 情报阅读清单**\\n\\n批次：${batchId}\\n已累计 5 条值得关注的内容。` }\n];\nselected.forEach((record, index) => {\n  const f = record.fields || record;\n  elements.push({\n    tag: 'div',\n    text: {\n      tag: 'lark_md',\n      content: `${index + 1}. [${f.title}](${typeof f.url === 'object' ? f.url.link : f.url})\\n分类：${f.category}｜优先级：${f.priority}\\n摘要：${f.summary}\\n产品启发：${f.product_insight}`\n    }\n  });\n});\nreturn [{ json: {\n  reading_batch_id: batchId,\n  selected_records: selected,\n  card: {\n    receive_id: $env.FEISHU_RECEIVE_ID,\n    msg_type: 'interactive',\n    content: JSON.stringify({\n      config: { wide_screen_mode: true },\n      header: { template: 'blue', title: { tag: 'plain_text', content: 'AI 情报集中阅读提醒' } },\n      elements\n    })\n  }\n} }];\n"
+      },
+      "id": "build-feishu-reading-card",
+      "name": "Build Feishu Reading Card",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{'https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type=' + $env.FEISHU_RECEIVE_ID_TYPE}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$json.tenant_access_token || $json.feishu?.tenant_access_token || $json.auth?.tenant_access_token}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json.card}}"
+      },
+      "id": "send-feishu-reading-card",
+      "name": "Send Feishu Reading Card",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2340,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{Boolean($json.data?.message_id || $json.message_id || $json.code === 0)}}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-send-success",
+      "name": "IF Send Success",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        2600,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst selected = $node['Build Feishu Reading Card'].json.selected_records || [];\nconst batchId = $node['Build Feishu Reading Card'].json.reading_batch_id;\nconst now = new Date().toISOString();\nreturn selected.map((record) => ({\n  json: {\n    record_id: record.record_id || record.id,\n    reading_batch_id: batchId,\n    fields: {\n      reminder_status: 'reminded',\n      reminded_at: now,\n      reading_batch_id: batchId\n    }\n  }\n}));\n"
+      },
+      "id": "prepare-success-updates",
+      "name": "Prepare Success Updates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{'https://open.feishu.cn/open-apis/bitable/v1/apps/' + $env.FEISHU_BITABLE_BASE_TOKEN + '/tables/' + $env.FEISHU_BITABLE_TABLE_ID + '/records/' + $json.record_id}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$json.tenant_access_token || $json.feishu?.tenant_access_token || $json.auth?.tenant_access_token}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"fields\": $json.fields } }}"
+      },
+      "id": "mark-selected-reminded",
+      "name": "Mark Selected Reminded",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3120,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nreturn [{ json: { batch_triggered: true, reading_batch_id: $node['Build Feishu Reading Card'].json.reading_batch_id, count: 5 } }];\n"
+      },
+      "id": "return-batch-success",
+      "name": "Return Batch Success",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3380,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst selected = $node['Build Feishu Reading Card'].json.selected_records || [];\nreturn selected.map((record) => ({\n  json: {\n    record_id: record.record_id || record.id,\n    fields: {\n      reminder_status: 'pending',\n      reading_batch_id: null,\n      reminded_at: null\n    }\n  }\n}));\n"
+      },
+      "id": "prepare-rollback-updates",
+      "name": "Prepare Rollback Updates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{'https://open.feishu.cn/open-apis/bitable/v1/apps/' + $env.FEISHU_BITABLE_BASE_TOKEN + '/tables/' + $env.FEISHU_BITABLE_TABLE_ID + '/records/' + $json.record_id}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$json.tenant_access_token || $json.feishu?.tenant_access_token || $json.auth?.tenant_access_token}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"fields\": $json.fields } }}"
+      },
+      "id": "rollback-selected-pending",
+      "name": "Rollback Selected Pending",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3120,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { batch_triggered: false, error: 'BATCH_SEND_FAILED', rolled_back: true } }];"
+      },
+      "id": "return-batch-failed",
+      "name": "Return Batch Failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3380,
+        20
+      ]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Feishu Tenant Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hourly Compensation Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Feishu Tenant Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Feishu Tenant Token": {
+      "main": [
+        [
+          {
+            "node": "Query Pending Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Pending Items": {
+      "main": [
+        [
+          {
+            "node": "Select First 5 Pending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select First 5 Pending": {
+      "main": [
+        [
+          {
+            "node": "IF Count >= 5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Count >= 5": {
+      "main": [
+        [
+          {
+            "node": "Prepare Processing Updates",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return No Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Processing Updates": {
+      "main": [
+        [
+          {
+            "node": "Mark Selected Processing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Selected Processing": {
+      "main": [
+        [
+          {
+            "node": "Requery Selected Records Before Push",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Requery Selected Records Before Push": {
+      "main": [
+        [
+          {
+            "node": "Build Feishu Reading Card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Feishu Reading Card": {
+      "main": [
+        [
+          {
+            "node": "Send Feishu Reading Card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Feishu Reading Card": {
+      "main": [
+        [
+          {
+            "node": "IF Send Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Send Success": {
+      "main": [
+        [
+          {
+            "node": "Prepare Success Updates",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Rollback Updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Success Updates": {
+      "main": [
+        [
+          {
+            "node": "Mark Selected Reminded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Selected Reminded": {
+      "main": [
+        [
+          {
+            "node": "Return Batch Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Rollback Updates": {
+      "main": [
+        [
+          {
+            "node": "Rollback Selected Pending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rollback Selected Pending": {
+      "main": [
+        [
+          {
+            "node": "Return Batch Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "versionId": "template-day2-reading-batch-trigger"
+}

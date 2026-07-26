@@ -1,0 +1,302 @@
+{
+  "data": {
+    "items": [
+      {
+        "record_id": "rec_pending_001",
+        "fields": {
+          "title": "Pending AI item 1",
+          "url": {
+            "link": "https://example.org/pending-1",
+            "text": "Pending AI item 1"
+          },
+          "normalized_url": "https://example.org/pending-1",
+          "source_name": "Fixture Source",
+          "source_type": "rss",
+          "ingestion_type": "auto",
+          "summary": "第 1 条待提醒情报摘要。",
+          "category": "Agent 与开发工具",
+          "tags": [
+            "AI",
+            "MVP"
+          ],
+          "priority": "high",
+          "product_insight": "第 1 条产品启发。",
+          "reading_status": "unread",
+          "reminder_status": "pending",
+          "reading_batch_id": null,
+          "reminded_at": null,
+          "published_at": "2026-07-26T00:00:00+08:00",
+          "collected_at": "2026-07-26T01:00:00+08:00",
+          "request_id": "fixture:req_001",
+          "source_item_id": "fixture:item_001",
+          "prompt_version": "content-analysis-v2"
+        }
+      },
+      {
+        "record_id": "rec_pending_002",
+        "fields": {
+          "title": "Pending AI item 2",
+          "url": {
+            "link": "https://example.org/pending-2",
+            "text": "Pending AI item 2"
+          },
+          "normalized_url": "https://example.org/pending-2",
+          "source_name": "Fixture Source",
+          "source_type": "rss",
+          "ingestion_type": "auto",
+          "summary": "第 2 条待提醒情报摘要。",
+          "category": "RAG 与知识库",
+          "tags": [
+            "AI",
+            "MVP"
+          ],
+          "priority": "medium",
+          "product_insight": "第 2 条产品启发。",
+          "reading_status": "unread",
+          "reminder_status": "pending",
+          "reading_batch_id": null,
+          "reminded_at": null,
+          "published_at": "2026-07-26T01:00:00+08:00",
+          "collected_at": "2026-07-26T02:00:00+08:00",
+          "request_id": "fixture:req_002",
+          "source_item_id": "fixture:item_002",
+          "prompt_version": "content-analysis-v2"
+        }
+      },
+      {
+        "record_id": "rec_pending_003",
+        "fields": {
+          "title": "Pending AI item 3",
+          "url": {
+            "link": "https://example.org/pending-3",
+            "text": "Pending AI item 3"
+          },
+          "normalized_url": "https://example.org/pending-3",
+          "source_name": "Fixture Source",
+          "source_type": "rss",
+          "ingestion_type": "auto",
+          "summary": "第 3 条待提醒情报摘要。",
+          "category": "AI 产品设计与案例",
+          "tags": [
+            "AI",
+            "MVP"
+          ],
+          "priority": "medium",
+          "product_insight": "第 3 条产品启发。",
+          "reading_status": "unread",
+          "reminder_status": "pending",
+          "reading_batch_id": null,
+          "reminded_at": null,
+          "published_at": "2026-07-26T02:00:00+08:00",
+          "collected_at": "2026-07-26T03:00:00+08:00",
+          "request_id": "fixture:req_003",
+          "source_item_id": "fixture:item_003",
+          "prompt_version": "content-analysis-v2"
+        }
+      },
+      {
+        "record_id": "rec_pending_004",
+        "fields": {
+          "title": "Pending AI item 4",
+          "url": {
+            "link": "https://example.org/pending-4",
+            "text": "Pending AI item 4"
+          },
+          "normalized_url": "https://example.org/pending-4",
+          "source_name": "Fixture Source",
+          "source_type": "rss",
+          "ingestion_type": "auto",
+          "summary": "第 4 条待提醒情报摘要。",
+          "category": "大模型动态",
+          "tags": [
+            "AI",
+            "MVP"
+          ],
+          "priority": "medium",
+          "product_insight": "第 4 条产品启发。",
+          "reading_status": "unread",
+          "reminder_status": "pending",
+          "reading_batch_id": null,
+          "reminded_at": null,
+          "published_at": "2026-07-26T03:00:00+08:00",
+          "collected_at": "2026-07-26T04:00:00+08:00",
+          "request_id": "fixture:req_004",
+          "source_item_id": "fixture:item_004",
+          "prompt_version": "content-analysis-v2"
+        }
+      },
+      {
+        "record_id": "rec_pending_005",
+        "fields": {
+          "title": "Pending AI item 5",
+          "url": {
+            "link": "https://example.org/pending-5",
+            "text": "Pending AI item 5"
+          },
+          "normalized_url": "https://example.org/pending-5",
+          "source_name": "Fixture Source",
+          "source_type": "manual_link",
+          "ingestion_type": "manual",
+          "summary": "第 5 条待提醒情报摘要。",
+          "category": "Agent 与开发工具",
+          "tags": [
+            "AI",
+            "MVP"
+          ],
+          "priority": "medium",
+          "product_insight": "第 5 条产品启发。",
+          "reading_status": "unread",
+          "reminder_status": "pending",
+          "reading_batch_id": null,
+          "reminded_at": null,
+          "published_at": "2026-07-26T04:00:00+08:00",
+          "collected_at": "2026-07-26T05:00:00+08:00",
+          "request_id": "fixture:req_005",
+          "source_item_id": "fixture:item_005",
+          "prompt_version": "content-analysis-v2"
+        }
+      }
+    ]
+  },
+  "_four_pending_records_no_trigger": {
+    "data": {
+      "items": [
+        {
+          "record_id": "rec_pending_001",
+          "fields": {
+            "title": "Pending AI item 1",
+            "url": {
+              "link": "https://example.org/pending-1",
+              "text": "Pending AI item 1"
+            },
+            "normalized_url": "https://example.org/pending-1",
+            "source_name": "Fixture Source",
+            "source_type": "rss",
+            "ingestion_type": "auto",
+            "summary": "第 1 条待提醒情报摘要。",
+            "category": "Agent 与开发工具",
+            "tags": [
+              "AI",
+              "MVP"
+            ],
+            "priority": "high",
+            "product_insight": "第 1 条产品启发。",
+            "reading_status": "unread",
+            "reminder_status": "pending",
+            "reading_batch_id": null,
+            "reminded_at": null,
+            "published_at": "2026-07-26T00:00:00+08:00",
+            "collected_at": "2026-07-26T01:00:00+08:00",
+            "request_id": "fixture:req_001",
+            "source_item_id": "fixture:item_001",
+            "prompt_version": "content-analysis-v2"
+          }
+        },
+        {
+          "record_id": "rec_pending_002",
+          "fields": {
+            "title": "Pending AI item 2",
+            "url": {
+              "link": "https://example.org/pending-2",
+              "text": "Pending AI item 2"
+            },
+            "normalized_url": "https://example.org/pending-2",
+            "source_name": "Fixture Source",
+            "source_type": "rss",
+            "ingestion_type": "auto",
+            "summary": "第 2 条待提醒情报摘要。",
+            "category": "RAG 与知识库",
+            "tags": [
+              "AI",
+              "MVP"
+            ],
+            "priority": "medium",
+            "product_insight": "第 2 条产品启发。",
+            "reading_status": "unread",
+            "reminder_status": "pending",
+            "reading_batch_id": null,
+            "reminded_at": null,
+            "published_at": "2026-07-26T01:00:00+08:00",
+            "collected_at": "2026-07-26T02:00:00+08:00",
+            "request_id": "fixture:req_002",
+            "source_item_id": "fixture:item_002",
+            "prompt_version": "content-analysis-v2"
+          }
+        },
+        {
+          "record_id": "rec_pending_003",
+          "fields": {
+            "title": "Pending AI item 3",
+            "url": {
+              "link": "https://example.org/pending-3",
+              "text": "Pending AI item 3"
+            },
+            "normalized_url": "https://example.org/pending-3",
+            "source_name": "Fixture Source",
+            "source_type": "rss",
+            "ingestion_type": "auto",
+            "summary": "第 3 条待提醒情报摘要。",
+            "category": "AI 产品设计与案例",
+            "tags": [
+              "AI",
+              "MVP"
+            ],
+            "priority": "medium",
+            "product_insight": "第 3 条产品启发。",
+            "reading_status": "unread",
+            "reminder_status": "pending",
+            "reading_batch_id": null,
+            "reminded_at": null,
+            "published_at": "2026-07-26T02:00:00+08:00",
+            "collected_at": "2026-07-26T03:00:00+08:00",
+            "request_id": "fixture:req_003",
+            "source_item_id": "fixture:item_003",
+            "prompt_version": "content-analysis-v2"
+          }
+        },
+        {
+          "record_id": "rec_pending_004",
+          "fields": {
+            "title": "Pending AI item 4",
+            "url": {
+              "link": "https://example.org/pending-4",
+              "text": "Pending AI item 4"
+            },
+            "normalized_url": "https://example.org/pending-4",
+            "source_name": "Fixture Source",
+            "source_type": "rss",
+            "ingestion_type": "auto",
+            "summary": "第 4 条待提醒情报摘要。",
+            "category": "大模型动态",
+            "tags": [
+              "AI",
+              "MVP"
+            ],
+            "priority": "medium",
+            "product_insight": "第 4 条产品启发。",
+            "reading_status": "unread",
+            "reminder_status": "pending",
+            "reading_batch_id": null,
+            "reminded_at": null,
+            "published_at": "2026-07-26T03:00:00+08:00",
+            "collected_at": "2026-07-26T04:00:00+08:00",
+            "request_id": "fixture:req_004",
+            "source_item_id": "fixture:item_004",
+            "prompt_version": "content-analysis-v2"
+          }
+        }
+      ]
+    }
+  },
+  "_push_failure_expected_rollback": {
+    "send_message_failed": {
+      "code": 99991663,
+      "msg": "mock message send failed"
+    },
+    "expected_record_patch": {
+      "reminder_status": "pending",
+      "reading_batch_id": null,
+      "reminded_at": null
+    }
+  }
+}

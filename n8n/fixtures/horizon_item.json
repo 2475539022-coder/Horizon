@@ -1,0 +1,61 @@
+{
+  "title": "Agent browser workflows add approval checkpoints",
+  "url": "https://example.org/agent-browser-workflows?id=42&utm_source=rss",
+  "normalized_url": "https://example.org/agent-browser-workflows?id=42",
+  "source_name": "Example AI Blog",
+  "source_type": "rss",
+  "ingestion_type": "auto",
+  "summary": "一个 Agent 工作流产品加入浏览器自动化和人工审批节点，降低自动执行带来的误操作风险。",
+  "category": "Agent 与开发工具",
+  "tags": [
+    "Agent",
+    "工作流",
+    "审批"
+  ],
+  "priority": "high",
+  "product_insight": "在高风险工具调用前加入可解释的审批节点，可以提升用户对自动化 Agent 的信任。",
+  "reading_status": "unread",
+  "reminder_status": "pending",
+  "reading_batch_id": null,
+  "reminded_at": null,
+  "published_at": "2026-07-26T08:00:00+08:00",
+  "collected_at": "2026-07-26T09:00:00+08:00",
+  "request_id": "horizon:req_20260726_001",
+  "source_item_id": "rss:example-ai-blog:001",
+  "prompt_version": "content-analysis-v2",
+  "_duplicate_url_sample": {
+    "normalized_url": "https://example.org/agent-browser-workflows?id=42",
+    "request_id": "horizon:req_20260726_retry",
+    "source_item_id": "rss:example-ai-blog:001-retry"
+  },
+  "_invalid_schema_sample": {
+    "title": "Missing required fields",
+    "url": "https://example.org/missing",
+    "normalized_url": "https://example.org/missing",
+    "request_id": "horizon:req_invalid"
+  },
+  "_feishu_api_samples": {
+    "create_record_success": {
+      "code": 0,
+      "data": {
+        "record": {
+          "record_id": "rec_mock_001"
+        }
+      }
+    },
+    "write_failed": {
+      "code": 1254045,
+      "msg": "mock bitable write failed"
+    },
+    "send_message_success": {
+      "code": 0,
+      "data": {
+        "message_id": "om_mock_001"
+      }
+    },
+    "send_message_failed": {
+      "code": 99991663,
+      "msg": "mock message send failed"
+    }
+  }
+}

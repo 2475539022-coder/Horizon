@@ -1,0 +1,28 @@
+{
+  "schema": "2.0",
+  "header": {
+    "event_id": "evt_mock_20260726_001",
+    "event_type": "im.message.receive_v1",
+    "tenant_key": "tenant_mock",
+    "create_time": "1785037200000",
+    "app_id": "cli_mock_app_id"
+  },
+  "event": {
+    "sender": {
+      "sender_id": {
+        "open_id": "ou_mock_user"
+      }
+    },
+    "message": {
+      "message_id": "om_mock_message_001",
+      "message_type": "text",
+      "content": "{\"text\":\"请收纳这篇文章 https://example.org/agent-browser-workflows?id=42&utm_source=chat\"}",
+      "chat_type": "p2p"
+    }
+  },
+  "_url_verification_sample": {
+    "challenge": "mock_challenge_value",
+    "token": "mock_token",
+    "type": "url_verification"
+  }
+}
